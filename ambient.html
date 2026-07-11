@@ -1,0 +1,1381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>The Perch</title>
+<meta name="description" content="The bird at your window, right now.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23463c2e'/%3E%3C/svg%3E">
+<!-- a wall piece stays light day and night: force the paper ground, never dark -->
+<meta name="color-scheme" content="light">
+<!-- an elegant display serif (Cormorant) for the name plate -->
+<!-- font is self-hosted (./fonts/) so the wall never depends on Google Fonts / live internet -->
+<link rel="stylesheet" href="./fonts/cormorant.css">
+<style>
+  /* force the light palette regardless of OS dark mode or any styles.css media query */
+  :root, [data-theme="dark"]{
+    --paper:#f7f3ea; --paper-2:#f4f3ef; --paper-3:#e8e6df;
+    --ink:#1a1612; --ink-2:#4a3f31; --ink-soft:#908576;
+    --rust:#c0532b;
+    --av-font-display: ui-serif, "Iowan Old Style", "Apple Garamond", "Bookman Old Style", Georgia, serif;
+    --av-font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+    /* gold-leaf set (rarity) */
+    --gold:#b08d3c; --gold-leaf:#caa856; --gold-deep:#8a6a2b; --gold-pale:#e9d9a8;
+    --leaf-sheen:linear-gradient(100deg,var(--gold-deep) 0%,var(--gold-leaf) 22%,var(--gold) 40%,var(--gold-pale) 52%,var(--gold) 64%,var(--gold-deep) 100%);
+    /* picked: Cormorant (higher-contrast cut). Sanctioned alternate: 'Cormorant Garamond' (warmer, more restrained). */
+    --perch-fancy:'Cormorant', var(--av-font-display, "Iowan Old Style", Georgia, serif);
+  }
+  html,body{height:100%;}
+  body.perch{
+    margin:0; overflow:hidden;
+    background:#f7f3ea; color:#1a1612;
+    font-family:var(--av-font-display, ui-serif, Georgia, "Times New Roman", serif);
+    display:flex; flex-direction:column; -webkit-font-smoothing:antialiased;
+  }
+
+  /* the signature: an optional artist's mark in the top-right corner (config.js: signature).
+     Constant like the gild: it never fades with the bird cycle. */
+  .perch-mark{position:fixed; top:2.4vh; right:3vw; z-index:5; pointer-events:none;
+            font-family:var(--perch-fancy); font-style:italic; font-weight:500;
+            font-size:clamp(15px,1.9vw,24px); letter-spacing:.06em; line-height:1;
+            color:var(--ink-soft,#908576); opacity:.4;}
+
+  /* gold rarity border - a thin gilded rule inset from the wall edge, shown only for a rare bird */
+  .gild{position:fixed; inset:1.5vh 1.5vw; border:1px solid transparent; border-radius:3px;
+        pointer-events:none; z-index:3; opacity:0; transition:opacity .8s ease;}
+  body.rare .gild{opacity:.85; border-color:rgba(176,141,60,.6);
+        box-shadow:inset 0 0 0 0.5px rgba(176,141,60,.28);}
+
+  .stage{flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; position:relative; padding:3vh 4vw 0;}
+  /* fit: "full" - the bird fills the stage. width/height (not max-*) so a
+     small source PNG scales UP to touch a binding edge instead of floating
+     at its native pixel size; object-fit:contain keeps aspect + never crops. */
+  .bird{width:100%; height:100%; object-fit:contain;
+        filter:drop-shadow(0 10px 28px rgba(0,0,0,.12));
+        transition:opacity .85s ease, transform .85s ease;}
+  .bird.out{opacity:0; transform:scale(.985);}
+  .noart{font-family:var(--perch-fancy); font-size:clamp(44px,9vw,150px); font-weight:600; line-height:1.05; text-align:center;
+         padding:0 6vw; transition:opacity .85s ease;}
+  .noart.out{opacity:0;}
+
+  /* the name plate - centred, grounding the print */
+  .cap{flex:0 0 auto; padding:2.4vh 6vw 4.6vh; text-align:center; transition:opacity .55s ease; position:relative; z-index:4;}
+  .cap.out{opacity:0;}
+  .badge{display:inline-flex; align-items:center; gap:.5em; font-family:var(--perch-fancy); font-weight:600;
+         font-size:clamp(12px,1.5vw,17px); line-height:1; letter-spacing:.16em; text-transform:uppercase;
+         color:var(--ink-soft,#908576); margin-bottom:.7em; min-height:1em;}
+  .badge[hidden]{display:none;}
+  body.rare .badge{color:var(--gold-deep);}
+  body.rare .badge::before{content:""; width:7px; height:7px; transform:rotate(45deg);
+         background:var(--leaf-sheen); background-size:200% 100%; box-shadow:0 0 0 .5px rgba(138,106,43,.4);}
+  .rule{height:0; width:34%; max-width:280px; margin:0 auto .5em; transition:height .4s ease;}
+  body.rare .rule{height:1.6px; background:var(--leaf-sheen); background-size:200% 100%; border-radius:1px;
+         box-shadow:0 0 .5px rgba(138,106,43,.45);}
+  .common{font-family:var(--perch-fancy); font-size:clamp(34px,6vw,80px); line-height:1.02; margin:0 0 .08em; font-weight:600; letter-spacing:.003em;}
+  .sci{font-family:var(--perch-fancy); font-style:italic; font-weight:500; color:var(--ink-2,#4a3f31); font-size:clamp(17px,2.7vw,34px); margin:0 0 1.2vh;}
+  /* meta channel: cap the width so a long phenology line WRAPS between the flanking dials instead of
+     running under them. The dials themselves can't come up: the widest one-line
+     name ("Rose-breasted Grosbeak") clears the day dial's top by only ~6px (the current tuning),
+     and above the caption they sit in bird art (the towhee's tail). So the text yields, not the dials. */
+  .meta{font-family:var(--av-font-mono, ui-monospace, monospace); color:var(--ink-soft,#908576);
+        font-size:clamp(13px,1.75vw,22px); letter-spacing:.01em; margin:0 auto; max-width:60vw;
+        display:flex; align-items:center; justify-content:center; gap:.55em;
+        text-wrap:balance;}   /* wrapped metas break as even couplets, not a widowed last word */
+  .meta b{color:var(--ink-2,#4a3f31); font-weight:600;}
+  /* breathing rust seal-dot (replaces the old green "live" LED) */
+  .dot{display:inline-block; width:.46em; height:.46em; border-radius:50%; background:var(--rust);
+       opacity:.6; transform-origin:center; animation:breath 7.2s ease-in-out infinite;}
+  @keyframes breath{
+    0%,100%{opacity:.46; transform:scale(.92); box-shadow:0 0 .10em .01em rgba(192,83,43,.08);}
+    50%    {opacity:.84; transform:scale(1.07); box-shadow:0 0 .36em .05em rgba(192,83,43,.15);}
+  }
+  /* not live (stale cache / fallback gallery): the seal-dot rests - the aging recency text carries the truth */
+  body.stale .dot{animation:none; opacity:.22;}
+
+  /* the two rhythm dials - season crest (LEFT) + day/night sky (RIGHT), FLANKING the nameplate along the
+     bottom, one per corner (stacking both in one corner overlapped long bird names).
+     day dial ~1.75x, season ~1.5x. */
+  .dials{position:absolute; left:0; right:0; bottom:6vh; display:flex; justify-content:space-between; align-items:center;
+         padding:0 4vw; z-index:4; pointer-events:none; transition:opacity .55s ease;}
+  .dials.out{opacity:0;}
+  .dial{width:clamp(75px,12.75vh,147px); aspect-ratio:1;}
+  /* day dial 1.75x vs season 1.5x - its outer edge is the tick baseline (mostly whitespace), so at equal
+     box size the disc reads smaller than the season disc; a bigger box grows the disc back to parity. */
+  #dialDay{width:clamp(87px,14.9vh,172px);}
+  .dial svg{display:block; width:100%; height:100%;}
+
+  /* hung in portrait: a tall framed print. The bird fills the upper frame; the name plate grounds it. */
+  @media (orientation: portrait){
+    .stage{ padding:6vh 5vw 0; }
+    /* bird already fills the stage (width/height:100%); portrait framing comes
+       from the stage padding above, so no size cap is needed here. */
+    .common{ font-size:clamp(38px,7.2vw,92px); }
+    .sci{ font-size:clamp(19px,3.6vw,40px); }
+    .meta{ font-size:clamp(14px,2.4vw,25px); max-width:50vw; }   /* portrait channel: 50vw ends ~11px left of the day dial */
+    .badge{ font-size:clamp(12px,1.9vw,18px); }
+    .cap{ padding:3.2vh 7vw 6vh; }
+    .perch-mark{ font-size:clamp(16px,2.5vw,26px); }
+    .dials{ padding:0 3.5vw; bottom:6vh; }
+    .dial{ width:clamp(81px,11.1vh,156px); }        /* season 1.5x */
+    #dialDay{ width:clamp(94px,12.95vh,182px); }    /* day 1.75x */
+  }
+  /* birdsong play control - a quiet ink ring + play glyph, tappable up close.
+     Sits below the caption; only shown for a bird with a local song clip (audio-manifest.js). Progress ring fills
+     as the song plays; while playing the wall holds this bird (see songLock) so the song isn't cut off. */
+  .song{display:block; margin:1.5vh auto 0; padding:0; border:0; background:none; cursor:pointer;
+        width:clamp(38px,5vh,54px); height:clamp(38px,5vh,54px);
+        opacity:.5; transition:opacity .3s ease; -webkit-tap-highlight-color:transparent;}
+  .song[hidden]{display:none;}
+  .song:hover, .song:active, .song.playing{opacity:1;}
+  .song svg{width:100%; height:100%; display:block;}
+  .song .track{stroke:var(--ink-soft,#908576); opacity:.35;}
+  .song .prog{stroke:var(--ink-2,#4a3f31); stroke-dasharray:125.66; stroke-dashoffset:125.66;
+        transition:stroke-dashoffset .25s linear;}
+  .song .glyph{fill:var(--ink,#1a1612);}
+  .song .gstop{display:none;}
+  .song.playing .gplay{display:none;}
+  .song.playing .gstop{display:inline;}
+  body.rare .song .prog{stroke:var(--gold-deep);}
+  @media (orientation: portrait){ .song{ width:clamp(42px,5.6vh,60px); height:clamp(42px,5.6vh,60px); } }
+  /* ---- the flora card - single-tap the bird lifts a quiet paper panel over the scene
+     (double-tap still sleeps the wall; see tapOff). Cream paper + ink, stamps faint as
+     woodblock - the bird stays the star, this is a calm overlay, never a popup. ---- */
+  .perch-veil{position:fixed; inset:0; z-index:8; background:rgba(26,22,18,.30);
+        display:flex; align-items:flex-end; justify-content:center;
+        opacity:0; transition:opacity .35s ease;}
+  .perch-veil.open{opacity:1;}
+  .perch-veil[hidden]{display:none;}
+  .perch-card{position:relative; width:min(92vw, 620px); max-height:76vh; overflow-y:auto;
+        background:var(--paper,#f7f3ea); color:var(--ink,#1a1612);
+        border:1px solid var(--paper-3,#e8e6df); border-bottom:0; border-radius:16px 16px 0 0;
+        box-shadow:0 -14px 44px rgba(26,22,18,.20);
+        padding:3.4vh 6vw 4.2vh; text-align:center;
+        transform:translateY(30px); transition:transform .35s ease;}
+  .perch-veil.open .perch-card{transform:translateY(0);}
+  .perch-card-x{position:absolute; top:.35em; right:.5em; border:0; background:none; cursor:pointer;
+        font-family:var(--perch-fancy); font-size:clamp(22px,2.6vw,30px); line-height:1;
+        color:var(--ink-soft,#908576); padding:.25em .45em; -webkit-tap-highlight-color:transparent;}
+  .perch-card-name{font-family:var(--perch-fancy); font-weight:600; letter-spacing:.003em;
+        font-size:clamp(26px,3.8vw,44px); line-height:1.05; margin:0 0 .4em;}
+  .perch-card-flora{max-width:30em; margin:0 auto;}
+  .perch-flora-row{display:flex; align-items:center; gap:1.1em; text-align:left; padding:.6em 0;}
+  .perch-flora-row + .perch-flora-row{border-top:1px solid var(--paper-3,#e8e6df);}
+  .perch-flora-stamp{flex:0 0 auto; width:clamp(64px,9.5vh,110px); height:auto;
+        mix-blend-mode:multiply; filter:drop-shadow(0 2px 6px rgba(26,22,18,.10));}
+  .perch-flora-phrase{font-family:var(--perch-fancy); font-size:clamp(17px,2.3vw,26px);
+        line-height:1.3; color:var(--ink-2,#4a3f31);}
+  .perch-card-none{font-family:var(--perch-fancy); font-style:italic; color:var(--ink-soft,#908576);
+        font-size:clamp(16px,2vw,22px); margin:.4em 0 0;}
+  .perch-card-stats{display:flex; justify-content:center; gap:2.6em; margin-top:2.2vh;
+        font-family:var(--av-font-mono, ui-monospace, monospace); color:var(--ink-soft,#908576);
+        font-size:clamp(10px,1.1vw,13px); letter-spacing:.14em; text-transform:uppercase;}
+  .perch-card-stats[hidden]{display:none;}
+  .perch-stat b{display:block; font-family:var(--perch-fancy); font-weight:600; text-transform:none;
+        letter-spacing:.01em; color:var(--ink-2,#4a3f31); font-size:clamp(17px,2.2vw,26px);
+        line-height:1.15; margin-bottom:.3em;}
+  /* the small "new" flag - a small pill flag */
+  .perch-new{display:inline-block; vertical-align:middle; margin-left:.5em;
+        font:700 8px/1 var(--av-font-mono, ui-monospace, monospace); letter-spacing:.14em;
+        text-transform:uppercase; color:var(--paper,#f7f3ea); background:var(--rust,#c0532b);
+        padding:3px 6px; border-radius:999px; box-shadow:0 2px 6px rgba(26,22,18,.18);}
+  /* ---- THE SHOWS - lull-time sequences on the same paper.
+     ONE reused fixed layer over the scene (z:5 - under the back link + flora veil, over the gild;
+     the perch-mark signature stays visible, constant like the gild). Bird slides never use the
+     layer: they ride the normal stage via paint(rec,{caption}). ---- */
+  .perch-show{position:fixed; inset:0; z-index:5; background:var(--paper,#f7f3ea);
+        display:flex; flex-direction:column; align-items:center; justify-content:center;
+        text-align:center; padding:6vh 7vw; opacity:0; transition:opacity .6s ease;}
+  .perch-show.on{opacity:1;}
+  .perch-show[hidden]{display:none;}
+  /* title card - a print series' title page: the rust seal-diamond (the rarity-badge mark), Cormorant italic */
+  .perch-show-seal{width:11px; height:11px; transform:rotate(45deg); background:var(--rust,#c0532b); opacity:.75; margin-bottom:3vh;}
+  .perch-show-title{font-family:var(--perch-fancy); font-style:italic; font-weight:600;
+        font-size:clamp(38px,6.8vw,92px); line-height:1.08; margin:0 0 .3em; max-width:86vw; text-wrap:balance;}
+  .perch-show-sub{font-family:var(--av-font-mono,ui-monospace,monospace); color:var(--ink-soft,#908576);
+        font-size:clamp(12px,1.7vw,20px); letter-spacing:.16em; text-transform:uppercase;}
+  /* the garden's hour - the plant is the print; its birds are marginalia */
+  .perch-garden-stamp{height:min(44vh,52vw); width:auto; max-width:84vw; object-fit:contain;
+        mix-blend-mode:multiply; filter:drop-shadow(0 8px 22px rgba(26,22,18,.10));}
+  .perch-garden-name{font-family:var(--perch-fancy); font-weight:600; font-size:clamp(32px,5.4vw,70px); line-height:1.04; margin:2.2vh 0 2.4vh;}
+  .perch-garden-kept{font-family:var(--av-font-mono,ui-monospace,monospace); color:var(--ink-soft,#908576);
+        font-size:clamp(11px,1.4vw,16px); letter-spacing:.18em; text-transform:uppercase; margin-bottom:1.8vh;}
+  .perch-garden-birds{display:flex; gap:4vw; align-items:flex-end; justify-content:center; flex-wrap:wrap;}
+  .perch-gv{display:flex; flex-direction:column; align-items:center; gap:.7em; max-width:22vw; margin:0;}
+  .perch-gv img{height:clamp(64px,11vh,130px); width:auto; filter:drop-shadow(0 4px 10px rgba(26,22,18,.10));}
+  .perch-gv-n{font-family:var(--perch-fancy); font-size:clamp(14px,1.9vw,22px); line-height:1.15; color:var(--ink-2,#4a3f31);}
+  /* the visitor's book - the day closes as an illustrated ledger; hanko date seal signs the page */
+  .perch-book{width:min(88vw,640px); text-align:left; position:relative;}
+  .perch-book-head{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:1vh;}
+  .perch-book-h{font-family:var(--perch-fancy); font-style:italic; font-weight:600; font-size:clamp(24px,3.4vw,42px); margin:0;}
+  .perch-book-d{font-family:var(--av-font-mono,ui-monospace,monospace); color:var(--ink-soft,#908576); font-size:clamp(10px,1.3vw,14px); letter-spacing:.14em; text-transform:uppercase;}
+  .perch-book-row{display:flex; align-items:center; gap:1em; padding:.4em 0; border-top:1px solid var(--paper-3,#e8e6df);}
+  .perch-book-row img{width:clamp(32px,4.4vh,50px); height:clamp(32px,4.4vh,50px); object-fit:contain;}
+  .perch-book-row img[hidden]{display:inline-block; visibility:hidden;}   /* art-less: tally-only row, column stays aligned */
+  .perch-book-nm{flex:1 1 auto; font-family:var(--perch-fancy); font-size:clamp(16px,2.3vw,25px); line-height:1.1;}
+  .perch-book-tally{display:flex; align-items:center; gap:.6em;}
+  .perch-tg{display:inline-flex; position:relative; gap:3px; padding:0 1px;}
+  .perch-tl{display:inline-block; width:2px; height:1.05em; background:var(--ink-2,#4a3f31); border-radius:1px; opacity:.8;}
+  .perch-tx{position:absolute; left:-2px; right:-2px; top:45%; height:2px; background:var(--ink-2,#4a3f31); border-radius:1px; transform:rotate(-24deg); opacity:.8;}
+  .perch-book-n{font-family:var(--perch-fancy); font-weight:600; font-size:clamp(15px,2.1vw,23px); color:var(--ink-2,#4a3f31);}
+  .perch-book-more{font-family:var(--perch-fancy); font-style:italic; color:var(--ink-soft,#908576); font-size:clamp(14px,1.9vw,21px); padding-top:.55em; border-top:1px solid var(--paper-3,#e8e6df);}
+  .perch-hanko{position:absolute; right:-1.5em; bottom:-2.6em; transform:rotate(-4deg);
+        font-family:var(--av-font-mono,ui-monospace,monospace); font-size:clamp(10px,1.3vw,14px); letter-spacing:.1em;
+        color:var(--rust,#c0532b); border:1.6px solid var(--rust,#c0532b); border-radius:3px; padding:.45em .65em; opacity:.8;}
+  @media (prefers-reduced-motion:reduce){ .dot{animation:none;} .perch-show{transition:none;} }
+</style>
+</head>
+<body class="perch">
+  <div class="perch-mark" id="perchMark" aria-hidden="true"></div>
+  <div class="gild" aria-hidden="true"></div>
+  <div class="stage">
+    <img class="bird" id="bird" alt="" hidden>
+    <div class="noart" id="noart" hidden></div>
+  </div>
+  <div class="dials out" id="dials" aria-hidden="true">
+    <div class="dial" id="dialSeason" title="seasons heard"></div>
+    <div class="dial" id="dialDay" title="time of day"></div>
+  </div>
+  <div class="cap" id="cap">
+    <div class="badge" id="badge" hidden></div>
+    <div class="rule" id="rule"></div>
+    <h1 class="common" id="common">&mdash;</h1>
+    <p class="sci" id="sci"></p>
+    <p class="meta" id="meta"><span class="dot"></span><span id="metatext">listening for birds&hellip;</span></p>
+    <button class="song" id="song" type="button" hidden aria-label="play this bird's song">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <circle class="track" cx="24" cy="24" r="20" fill="none" stroke-width="1.6"/>
+        <g transform="rotate(-90 24 24)"><circle class="prog" id="songProg" cx="24" cy="24" r="20" fill="none" stroke-width="1.6" stroke-linecap="round"/></g>
+        <polygon class="glyph gplay" points="19,15.5 19,32.5 33,24"/>
+        <rect class="glyph gstop" x="18" y="18" width="12" height="12" rx="1.5"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- the flora card: single-tap the bird opens it; tap outside (or the x) dismisses.
+       Plant ties are computed at species level, not observed here - the phrases stay
+       present-tense; stats come from the analytics endpoints. -->
+  <div class="perch-veil" id="floraVeil" hidden>
+    <div class="perch-card" id="floraCard" role="dialog" aria-label="about this bird">
+      <button class="perch-card-x" id="floraX" type="button" aria-label="close">&times;</button>
+      <h2 class="perch-card-name" id="floraName">&mdash;</h2>
+      <div class="perch-card-flora" id="floraTie"></div>
+      <div class="perch-card-stats" id="floraStats" hidden></div>
+    </div>
+  </div>
+
+<!-- the shows - ONE reused layer, cleared between plays (months-uptime hygiene) -->
+<div class="perch-show" id="showLayer" hidden aria-hidden="true"></div>
+
+<script src="./config.js"></script>
+<script src="./aliases.js"></script>
+<script src="./phenology.js"></script>
+<script src="./audio-manifest.js"></script>
+<script src="./flora.js"></script>
+<script src="./flora-manifest.js"></script>
+<script src="./flora-view.js"></script>
+<script>
+(function(){
+  "use strict";
+  var CFG  = window.AV_CONFIG || {};
+  var BASE = (CFG.birdnetGoUrl || (location.protocol + '//' + location.hostname + ':8080')).replace(/\/+$/,'');
+  var SIT  = (typeof CFG.sitConfidence === 'number') ? CFG.sitConfidence : 0.90;
+  // optional signature mark (config.js: signature). Empty = hidden.
+  try{ var _mk = document.getElementById('perchMark'); if(_mk && CFG.signature){ _mk.textContent = String(CFG.signature); } }catch(e){}
+
+  // cadence (living frame)
+  var POLL_MS   = 12000;   // how often we ask the Pi for recent detections
+  var TICK_MS   = 1500;    // how often we decide what to show
+  var MIN_DWELL = 22000;   // a featured bird holds at least this long before a newer one bumps it
+  var QUIET_MS  = 75000;   // no genuinely-new detection for this long -> start cycling the recent flock
+  var CYCLE_MS  = 26000;   // dwell per bird while cycling
+  var SEASON_MS = 900000;  // refresh the per-season tallies every 15 min
+
+  // ---- state ----
+  var summary = {};            // sci -> {count, first, common}
+  var seasonBySci = {};        // sci -> {spring,summer,autumn,winter} (counts)
+  var recent  = [];            // most-recent detections, newest first
+  var shown   = null;          // record currently on screen
+  var lastSwitch = 0;          // perf-clock of last visual switch
+  var lastArrival = 0;         // perf-clock of the last brand-new detection id
+  var seenTopId = null;        // newest detection id we've polled
+  var featuredArrivalId = null;// newest id we've featured as a headline arrival
+  var lastShownAt = {};        // sci -> perf-clock when it last took the glass; the live-arrival anti-monopoly cooldown
+  var ARRIVAL_COOLDOWN = (+(window.AV_SHOWS && window.AV_SHOWS.arrivalCooldownMin) || 5)*60000;  // a creature that just won the glass as a live "heard just now" can't re-grab it that way for this long (an all-night singer) - read inline so it's armed before the first paint (no undefined-var-declared-later)
+  var cycleIdx = 0;
+  var dailyCache = {};         // "<sci>|<date>" -> {c:[24 hourly counts], t:ms} - per-day rhythm history
+  var lastLive = 0;            // wall-clock ms of the last successful Pi contact (persisted across reloads)
+  var FRESH_MS = 900000;       // data older than 15 min -> "stale": the breath-dot rests (no fake liveness)
+
+  // ---- fail-up: never a blank wall. Cache last-known-good; fall back to a baked-in yard gallery. ----
+  // A default gallery of common yard birds to cycle when we cold-boot with no cache AND no Pi.
+  var FALLBACK = [
+    {sci:'Cardinalis cardinalis', com:'Northern Cardinal'}, {sci:'Turdus migratorius', com:'American Robin'},
+    {sci:'Cyanocitta cristata', com:'Blue Jay'},            {sci:'Poecile atricapillus', com:'Black-capped Chickadee'},
+    {sci:'Baeolophus bicolor', com:'Tufted Titmouse'},      {sci:'Spinus tristis', com:'American Goldfinch'},
+    {sci:'Sitta carolinensis', com:'White-breasted Nuthatch'}, {sci:'Zenaida macroura', com:'Mourning Dove'},
+    {sci:'Melospiza melodia', com:'Song Sparrow'},          {sci:'Bombycilla cedrorum', com:'Cedar Waxwing'}];
+  // The cache is per-station: both walls load from the same NAS origin, so an unscoped
+  // key is one shared pot, and a device that has shown both stations could hydrate the
+  // OTHER yard's birds on an offline boot. config.js resolves AV_STATION from ?station=.
+  var STATION = window.AV_STATION || 'yard';
+  function lsGet(k){ try{ return JSON.parse(localStorage.getItem('perch_'+STATION+'_'+k)); }catch(e){ return null; } }
+  function lsSet(k,v){ try{ localStorage.setItem('perch_'+STATION+'_'+k, JSON.stringify(v)); }catch(e){} }
+  // pre-scoping keys can't be attributed to a station - drop them (one-time; no-op once gone)
+  try{ ['summary','recent','seasons','daily','lastlive'].forEach(function(k){ localStorage.removeItem('perch_'+k); }); }catch(e){}
+  function markLive(){ lastLive = Date.now(); lsSet('lastlive', lastLive); }
+  function isFresh(){ return lastLive && (Date.now() - lastLive) < FRESH_MS; }
+  function fallbackRecords(){ return FALLBACK.map(function(b){
+    return {scientificName:b.sci, commonName:b.com, confidence:1, timestamp:null,
+            daysSinceFirstSeen:99, daysThisYear:99, daysThisSeason:99}; }); }
+
+  function now(){ return (window.performance && performance.now) ? performance.now() : Date.now(); }
+  function slug(sci){ var s=String(sci||'').toLowerCase().trim().replace(/\s+/g,'-').replace(/[^a-z0-9-]/g,''); return (typeof PERCH_ALIAS!=='undefined' && PERCH_ALIAS[s]) || s; }  /* PERCH_ALIAS: taxonomy-drift map (aliases.js) so a renamed-genus detection reaches its old-name plate/mask */
+  // Noise-class filter: BirdNET's non-animal sound events (Engine, Fireworks, …)
+  // would otherwise land on the wall as a bare text nameplate (no art). Explicit
+  // blocklist from config.js (window.AV_NOISE), matched on scientific name,
+  // case-insensitive. Real animals carry a Latin binomial and pass through.
+  var NOISE = {}; (window.AV_NOISE || []).forEach(function(n){ NOISE[String(n).toLowerCase().trim()] = 1; });
+  function isNoise(sci){ return !!NOISE[String(sci||'').toLowerCase().trim()]; }
+  // live-arrival cooldown: has this creature taken the glass (any paint) within ARRIVAL_COOLDOWN? gates ONLY
+  // the live-interrupt paths (show-abort, live-bump) + the quiet clock - never the cycle, which keeps its 1-of-N.
+  function onCooldown(sci, t){ var s = lastShownAt[sci]; return !!s && (t - s) < ARRIVAL_COOLDOWN; }
+
+  // ---- day-pins: today's guests of honor ----
+  // A genuinely notable arrival (new to the yard / rare visitor / first this year)
+  // is pinned until midnight: it stays in the cycle list after scrolling out of the
+  // recent feed and holds two slots per rotation. Pins are created ONLY from the
+  // live-arrival path (real id + timestamp) - never from cycle padding, where a
+  // low-lifetime-count species would earn a phantom "rare visitor" pin. The pot
+  // stores the full detection record so recencyPhrase keeps aging honestly.
+  var PIN_MAX = 3;
+  var pins = [];   // [{rec, t:'t1'|'t2'|'t3', day:'YYYY-MM-DD'}] rarest-first
+  function pinRank(t){ return t === 't1' ? 0 : (t === 't2' ? 1 : 2); }
+  function prunePins(){   // pins die at midnight rollover - deleted, not just filtered
+    var today = dstr(new Date()), n = pins.length;
+    pins = pins.filter(function(p){ return p.day === today && p.rec && p.rec.scientificName; });
+    if(pins.length !== n) lsSet('pins', pins);
+  }
+  function maybePin(rec){
+    if(!rec || !rec.id || !rec.timestamp || isNoise(rec.scientificName)) return;   // live-path only
+    var sum = summary[rec.scientificName] || {};
+    var tier = tierOf(rec, sum.count);
+    if(!tier || (tier.t !== 't1' && tier.t !== 't2' && tier.t !== 't3')) return;
+    prunePins();
+    for(var i = 0; i < pins.length; i++){
+      if(pins[i].rec.scientificName === rec.scientificName){ pins[i].rec = rec; lsSet('pins', pins); return; }
+    }
+    pins.push({rec:rec, t:tier.t, day:dstr(new Date())});
+    pins.sort(function(a,b){ return pinRank(a.t) - pinRank(b.t); });   // rarest first; a 4th pin evicts the mildest
+    if(pins.length > PIN_MAX) pins.length = PIN_MAX;
+    lsSet('pins', pins);
+  }
+  function api(path){
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var to = ctl ? setTimeout(function(){ ctl.abort(); }, 10000) : null;   // a wedged Pi (socket open, no response) must not hang forever
+    return fetch(BASE + path, {mode:'cors', signal: ctl ? ctl.signal : undefined})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(j){ if(to) clearTimeout(to); return j; }, function(e){ if(to) clearTimeout(to); throw e; });
+  }
+
+  function refreshSummary(){
+    return api('/api/v2/analytics/species/summary').then(function(d){
+      var m = {};
+      (d||[]).forEach(function(s){ if(isNoise(s.scientific_name)) return; m[s.scientific_name] = {count:s.count, first:s.first_heard, common:s.common_name}; });
+      summary = m; lsSet('summary', summary); markLive();
+    }).catch(function(){});
+  }
+  function refreshRecent(){
+    return api('/api/v2/detections/recent').then(function(d){
+      if(Array.isArray(d)) d = d.filter(function(r){ return !isNoise(r.scientificName); });
+      if(Array.isArray(d) && d.length){
+        recent = d; lsSet('recent', recent); markLive();
+        // a re-sing of the bird already on the glass doesn't reset the quiet clock -
+        // otherwise a one-species chorus would hold off cycling and freeze the wall on it
+        if(d[0].id !== seenTopId){
+          // every record newer than the last-seen top is a genuine arrival - pin-check each
+          // (first poll after boot: seenTopId is null, so the whole feed is scanned once; a
+          // rare bird from 20 min before a reload still earns its pin)
+          for(var pi = 0; pi < d.length && d[pi].id !== seenTopId; pi++){ maybePin(d[pi]); trackToday(d[pi]); }
+          seenTopId = d[0].id;
+          // a cooled-down re-singer (an all-night singer) is treated like a re-sing of the shown bird:
+          // it must NOT reset the quiet clock, else the cycle never fires and the wall freezes on one bird
+          if((!shown || d[0].scientificName !== shown.scientificName) && !onCooldown(d[0].scientificName, now())) lastArrival = now();
+        }
+      }
+    }).catch(function(){});
+  }
+  // ---- day dial = an AGED hour-of-day rhythm, not today's log ----
+  // The old dial read `species/daily`, which (a) is hardwired to today and (b) ignores ?species= - so it
+  // showed the top species' single day for every bird, and a real evening detection read as a "future" tick.
+  // The right primitive is time/hourly?species=X&date=Y: species-honoured, one day, past dates work + are
+  // immutable. We pool the last RHYTHM_DAYS days, each decayed by half-life, into a 24-hour rhythm.
+  var RHYTHM_DAYS = 14, RHYTHM_HALF = 7;   // window (bounds the backfill calls) + decay half-life, both in days
+  function dayHourly(sci, ds, isToday){
+    var key = sci + '|' + ds, c = dailyCache[key];
+    // a past day never changes -> cache forever; today gets a 2-min TTL like the old dial
+    if(c && (!isToday || (Date.now() - (c.t||0)) < 120000)) return Promise.resolve(c.c || []);
+    return api('/api/v2/analytics/time/hourly?species=' + encodeURIComponent(sci) + '&date=' + ds)
+      .then(function(j){ var arr = (j && j.counts) || []; dailyCache[key] = {c:arr, t:Date.now()}; return arr; })
+      .catch(function(){ return (c && c.c) || []; });   // offline -> this day's last-known counts (survives a Pi outage)
+  }
+  function fetchRhythm(sci){
+    var days = [];
+    for(var n = 0; n < RHYTHM_DAYS; n++){ var d = new Date(); d.setDate(d.getDate() - n); days.push({n:n, ds:dstr(d)}); }
+    return Promise.all(days.map(function(o){
+      return dayHourly(sci, o.ds, o.n === 0).then(function(arr){ return {n:o.n, c:arr || []}; });
+    })).then(function(rows){
+      var pooled = []; for(var h = 0; h < 24; h++) pooled[h] = 0;
+      rows.forEach(function(r){
+        var w = Math.pow(0.5, r.n / RHYTHM_HALF);       // today weight 1, fading to 0.5 every RHYTHM_HALF days
+        for(var h = 0; h < 24; h++) pooled[h] += w * (+r.c[h] || 0);
+      });
+      pruneRhythmCache(); lsSet('daily', dailyCache);
+      return pooled;
+    });
+  }
+  // keep the persisted cache bounded to the window (drop days that have aged out)
+  function pruneRhythmCache(){
+    var floor = new Date(); floor.setDate(floor.getDate() - RHYTHM_DAYS); floor = dstr(floor);
+    Object.keys(dailyCache).forEach(function(k){ var ds = k.split('|')[1]; if(!ds || ds < floor) delete dailyCache[k]; });  // !ds also drops legacy pre-rework bare-sci keys
+  }
+
+  // ---- season tallies: 4 cached calls (one per meteorological season) build sci -> seasonal counts ----
+  function pad(n){ return (n<10?'0':'') + n; }
+  function dstr(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
+  // most-recent occurrence of each season, end clamped to today (so the dial reflects the rolling year)
+  function seasonWindows(){
+    var n = new Date(), y = n.getFullYear(), today = dstr(n);
+    function startY(mo){ return (n.getMonth()+1 >= mo) ? y : y-1; }
+    function clamp(e){ return (e > today) ? today : e; }
+    var sp = startY(3), su = startY(6), au = startY(9);
+    var wy = (n.getMonth()+1 >= 12) ? y : y-1;   // winter starts Dec of wy, ends Feb of wy+1
+    return {
+      spring:[sp+'-03-01', clamp(sp+'-05-31')],
+      summer:[su+'-06-01', clamp(su+'-08-31')],
+      autumn:[au+'-09-01', clamp(au+'-11-30')],
+      winter:[wy+'-12-01', clamp(dstr(new Date(wy+1, 2, 0)))]   // last day of Feb (28 or 29) - don't drop the leap day
+    };
+  }
+  function refreshSeasons(){
+    var W = seasonWindows(), seasons = ['spring','summer','autumn','winter'];
+    return Promise.all(seasons.map(function(se){
+      return api('/api/v2/analytics/species/summary?start_date=' + W[se][0] + '&end_date=' + W[se][1])
+        .then(function(rows){ return {se:se, rows:rows||[], ok:true}; }, function(){ return {se:se, rows:[], ok:false}; });
+    })).then(function(parts){
+      if(!parts.every(function(p){ return p.ok; })) return;  // ANY window failed -> KEEP the cached seasons (a partial fetch would zero the missing seasons)
+      var m = {};
+      parts.forEach(function(p){
+        p.rows.forEach(function(r){
+          var sci = r.scientific_name; if(!sci) return;
+          if(!m[sci]) m[sci] = {spring:0, summer:0, autumn:0, winter:0};
+          m[sci][p.se] = +r.count || 0;
+        });
+      });
+      seasonBySci = m; lsSet('seasons', seasonBySci); markLive();
+    }).catch(function(){});
+  }
+
+  /* ============ RHYTHM DIALS - woodblock 'mon' roundels; ink density + size = how often ============ */
+  var DINK = '#463c2e';
+  /* season 'mon' glyphs, drawn inline (no image assets): sun, ginkgo fan, snowflake, plum
+     blossom. buildSeasonDial's <g scale/opacity> carries the detection-share encoding. */
+  function sunSym(){ var r=''; for(var k=0;k<8;k++){var a=k*Math.PI/4; r+='<line x1="'+(4.6*Math.cos(a)).toFixed(2)+'" y1="'+(4.6*Math.sin(a)).toFixed(2)+'" x2="'+(7.3*Math.cos(a)).toFixed(2)+'" y2="'+(7.3*Math.sin(a)).toFixed(2)+'" stroke="'+DINK+'" stroke-width="1.1" stroke-linecap="round"/>';} return '<circle r="3.3" fill="'+DINK+'"/>'+r; }
+  function ginkgoSym(){ /* broad icho fan, central cleft, radiating veins; tilted w/ a gently curved stem */
+    return '<g transform="rotate(12)">'+
+      '<path d="M0 6.5 L-7 -1 Q -6 -3.8 -3.5 -4.2 Q -1.5 -4.3 0 -1.5 Q 1.5 -4.3 3.5 -4.2 Q 6 -3.8 7 -1 Z" fill="'+DINK+'"/>'+
+      '<g stroke="#f7f3ea" stroke-width="0.45" opacity="0.5"><line x1="0" y1="5.5" x2="-5.4" y2="-1.7"/><line x1="0" y1="5.5" x2="-2.8" y2="-3.6"/><line x1="0" y1="5.5" x2="0" y2="-1.7"/><line x1="0" y1="5.5" x2="2.8" y2="-3.6"/><line x1="0" y1="5.5" x2="5.4" y2="-1.7"/></g>'+
+      '<path d="M0 6.4 C 1.1 7.6 1.6 8.7 0.7 9.9" fill="none" stroke="'+DINK+'" stroke-width="1.1" stroke-linecap="round"/>'+
+      '</g>'; }
+  function snowSym(){ var r=''; for(var k=0;k<6;k++){var a=k*Math.PI/3, cx=Math.cos(a), cy=Math.sin(a); r+='<line x1="0" y1="0" x2="'+(7.4*cx).toFixed(2)+'" y2="'+(7.4*cy).toFixed(2)+'" stroke="'+DINK+'" stroke-width="1.45" stroke-linecap="round"/>'; r+='<line x1="'+(4.4*cx).toFixed(2)+'" y1="'+(4.4*cy).toFixed(2)+'" x2="'+(4.4*cx+2.4*Math.cos(a+0.9)).toFixed(2)+'" y2="'+(4.4*cy+2.4*Math.sin(a+0.9)).toFixed(2)+'" stroke="'+DINK+'" stroke-width="1.1" stroke-linecap="round"/>'; r+='<line x1="'+(4.4*cx).toFixed(2)+'" y1="'+(4.4*cy).toFixed(2)+'" x2="'+(4.4*cx+2.4*Math.cos(a-0.9)).toFixed(2)+'" y2="'+(4.4*cy+2.4*Math.sin(a-0.9)).toFixed(2)+'" stroke="'+DINK+'" stroke-width="1.1" stroke-linecap="round"/>';} return r; }
+  function blossomSym(){ var r=''; for(var k=0;k<5;k++){var a=-Math.PI/2+k*2*Math.PI/5; r+='<circle cx="'+(3.7*Math.cos(a)).toFixed(2)+'" cy="'+(3.7*Math.sin(a)).toFixed(2)+'" r="2.6" fill="'+DINK+'"/>';} return r+'<circle r="1.3" fill="#f7f3ea"/>'; }
+  var SEASON_SYMS = {summer:sunSym, autumn:ginkgoSym, winter:snowSym, spring:blossomSym};
+  function seasonCrest(se){ return SEASON_SYMS[se](); }
+  // calendar-clockwise from the top: summer (sun, high) top, autumn right, winter (snow, low) bottom, spring left
+  var SEASON_POS = {summer:[32,16], autumn:[48,32], winter:[32,48], spring:[16,32]};
+  function buildSeasonDial(s){
+    s = s || {};
+    // coerce missing/NaN -> 0 (a bird not yet folded into the 15-min seasonBySci, or a cold boot) - never NaN into the SVG
+    var vals = {spring:+s.spring||0, summer:+s.summer||0, autumn:+s.autumn||0, winter:+s.winter||0};
+    var mx = Math.max(vals.spring, vals.summer, vals.autumn, vals.winter, 0.0001);
+    var out = '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="21" fill="none" stroke="'+DINK+'" stroke-width="0.9" opacity="0.4"/>';
+    ['summer','autumn','winter','spring'].forEach(function(se){
+      var sh = vals[se]/mx, op = (0.16+0.84*sh).toFixed(2), sc = (0.48+0.78*sh).toFixed(2), p = SEASON_POS[se];
+      out += '<g transform="translate('+p[0]+','+p[1]+') scale('+sc+')" opacity="'+op+'">' + seasonCrest(se) + '</g>';
+    });
+    return out + '</svg>';
+  }
+  // ---- offline sun position for the yard (no API), powers the day-dial's moving horizon + twilight ----
+  // Sunrise math needs the yard's coordinates: set lat/lon in config.js (the default is New
+  // York City). tz is the browser's own (DST-aware).
+  var YARD_LAT = (typeof CFG.lat === 'number') ? CFG.lat : 40.71,
+      YARD_LON = (typeof CFG.lon === 'number') ? CFG.lon : -74.01, D2R = Math.PI/180;
+  function sunToday(){
+    var now = new Date();
+    var y = now.getFullYear(), mo = now.getMonth()+1, d = now.getDate(), tz = -now.getTimezoneOffset()/60;
+    var a = Math.floor((14-mo)/12), yy = y+4800-a, mm = mo+12*a-3;
+    var JDN = d+Math.floor((153*mm+2)/5)+365*yy+Math.floor(yy/4)-Math.floor(yy/100)+Math.floor(yy/400)-32045;
+    var n = Math.round(JDN-2451545.0+0.0008), Jstar = n-YARD_LON/360;
+    var M = (357.5291+0.98560028*Jstar)%360, Mr = M*D2R;
+    var C = 1.9148*Math.sin(Mr)+0.0200*Math.sin(2*Mr)+0.0003*Math.sin(3*Mr);
+    var lr = ((M+C+180+102.9372)%360)*D2R;
+    var Jtr = 2451545.0+Jstar+0.0053*Math.sin(Mr)-0.0069*Math.sin(2*lr);
+    var sinD = Math.sin(lr)*Math.sin(23.4397*D2R), cosD = Math.cos(Math.asin(sinD));
+    var u = Jtr-2440587.5, f = u-Math.floor(u);
+    return { transit:(f*24+tz+24)%24, sinD:sinD, cosD:cosD };
+  }
+  // sunrise/sunset as local clock hours - the horizon-crossing math from buildClockDial, extracted
+  // for the show doors (sunToday alone carries no rise/set times)
+  function sunEvents(){
+    var sun = sunToday();
+    var u0 = Math.max(-1, Math.min(1, -Math.tan(YARD_LAT*D2R)*(sun.sinD/sun.cosD)));
+    var h0 = Math.acos(u0)/D2R/15;                       // half the daylight span, in hours
+    return { sunrise:(sun.transit-h0+24)%24, sunset:(sun.transit+h0)%24 };
+  }
+  // sky colour by the sun's true altitude (deg): gold up high, coral->violet civil twilight, warm indigo floor (no black hole)
+  var SKY_RAMP = [[30,[238,201,133]],[8,[232,178,96]],[2,[228,156,78]],[0,[221,132,70]],
+    [-0.83,[216,115,75]],[-3,[177,103,118]],[-6,[110,94,134]],[-10,[76,69,105]],
+    [-14,[55,49,81]],[-18,[44,39,70]],[-90,[42,37,69]]];
+  function skyColor(alt){
+    var Rp = SKY_RAMP;
+    if(alt >= Rp[0][0]) return 'rgb('+Rp[0][1].join(',')+')';
+    for(var i=0; i<Rp.length-1; i++){ if(alt <= Rp[i][0] && alt >= Rp[i+1][0]){
+      var t=(alt-Rp[i][0])/(Rp[i+1][0]-Rp[i][0]), a=Rp[i][1], b=Rp[i+1][1];
+      return 'rgb('+Math.round(a[0]+(b[0]-a[0])*t)+','+Math.round(a[1]+(b[1]-a[1])*t)+','+Math.round(a[2]+(b[2]-a[2])*t)+')';
+    }}
+    return 'rgb('+Rp[Rp.length-1][1].join(',')+')';
+  }
+  // "we are here" - the now-disc's fill: the sun that sets as a moon.
+  // Vermillion sun down to +0.5°, cooled DARK through an ember at −2.5° (a straight sun→moon lerp lands on
+  // the same coral the twilight band paints and the disc vanishes into its own sunset), bone moon by −7°.
+  var NOW_SUN = [193,68,46], NOW_EMBER = [138,49,32], NOW_MOON = [233,228,214];
+  function nowMix(a,b,t){ return 'rgb('+Math.round(a[0]+(b[0]-a[0])*t)+','+Math.round(a[1]+(b[1]-a[1])*t)+','+Math.round(a[2]+(b[2]-a[2])*t)+')'; }
+  function nowFill(alt){
+    if(alt >= 0.5) return nowMix(NOW_SUN, NOW_SUN, 0);
+    if(alt <= -7)  return nowMix(NOW_MOON, NOW_MOON, 0);
+    if(alt >= -2.5) return nowMix(NOW_SUN, NOW_EMBER, (0.5-alt)/3);
+    return nowMix(NOW_EMBER, NOW_MOON, (-2.5-alt)/4.5);
+  }
+  var lastHrs = null;   // last hourly_counts painted - lets the 60s marker repaint redraw the dial between bird switches
+  // day dial = a day/night sky. Clock-noon straight up; the gold/indigo horizon sits at the REAL sunrise/sunset
+  // for today, so the gold cap = the daylight fraction (fat summer, thin winter) - a dawn/dusk tick reads as
+  // pre-dawn/after-dark by falling below the horizon. Ticks ride outside the disc. No moon (dark = night).
+  function buildClockDial(hrs){
+    hrs = hrs || [];
+    var mx = Math.max.apply(null, hrs.concat([0.0001])), Rin = 17.5, R = 15.5, C = 32;
+    var sun = sunToday(), sinP = Math.sin(YARD_LAT*D2R), cosP = Math.cos(YARD_LAT*D2R);
+    var thN = (sun.transit-12)/24*2*Math.PI;                  // dial-angle of solar noon (clock-noon at top)
+    var nx = C+R*Math.sin(thN), ny = C-R*Math.cos(thN), mx2 = C-R*Math.sin(thN), my2 = C+R*Math.cos(thN);
+    var stops = '';
+    for(var i=0; i<=26; i++){
+      var uu = 1-2*i/26, alt = Math.asin(Math.max(-1,Math.min(1, sinP*sun.sinD+cosP*sun.cosD*uu)))/D2R;
+      stops += '<stop offset="'+((1-uu)/2*100).toFixed(1)+'%" stop-color="'+skyColor(alt)+'"/>';
+    }
+    var out = '<svg viewBox="0 0 64 64"><defs>'+
+      '<linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="'+nx.toFixed(2)+'" y1="'+ny.toFixed(2)+'" x2="'+mx2.toFixed(2)+'" y2="'+my2.toFixed(2)+'">'+stops+'</linearGradient></defs>';
+    out += '<circle cx="32" cy="32" r="'+R+'" fill="url(#sky)"/>';
+    // faint horizon hairline where the sun crosses altitude 0
+    var u0 = Math.max(-1, Math.min(1, -Math.tan(YARD_LAT*D2R)*(sun.sinD/sun.cosD))), off0 = (1-u0)/2;
+    var hx = nx+off0*(mx2-nx), hy = ny+off0*(my2-ny), axx = (mx2-nx)/(2*R), ayy = (my2-ny)/(2*R);
+    var dcen = Math.abs(off0-0.5)*2*R, half = Math.sqrt(Math.max(0, R*R-dcen*dcen));
+    out += '<line x1="'+(hx+ayy*half).toFixed(2)+'" y1="'+(hy-axx*half).toFixed(2)+'" x2="'+(hx-ayy*half).toFixed(2)+'" y2="'+(hy+axx*half).toFixed(2)+'" stroke="#efe7d2" stroke-width="0.5" opacity="0.3"/>';
+    out += '<circle cx="32" cy="32" r="'+R+'" fill="none" stroke="#9a8c72" stroke-width="0.5" opacity="0.5"/>';
+    for(var h=0; h<24; h++){
+      var v = (hrs[h]||0)/mx; if(v <= 0.02) continue;
+      var th = (h-12)/24*2*Math.PI, dx = Math.sin(th), dy = -Math.cos(th);
+      var len = 2.2+4.0*v, op = (0.32+0.68*v).toFixed(2);
+      out += '<line x1="'+(32+Rin*dx).toFixed(2)+'" y1="'+(32+Rin*dy).toFixed(2)+'" x2="'+(32+(Rin+len)*dx).toFixed(2)+'" y2="'+(32+(Rin+len)*dy).toFixed(2)+'" stroke="'+DINK+'" stroke-width="1.7" stroke-linecap="round" opacity="'+op+'"/>';
+    }
+    // the "we are here" now-disc: rides just inside the rim at the current clock hour, filled by the TRUE
+    // sun altitude at that dial angle (nowFill above) - so it turns from sun to moon exactly at the dusk line
+    var nd = new Date(), thM = (nd.getHours()+nd.getMinutes()/60-12)/24*2*Math.PI;
+    var dxM = Math.sin(thM), dyM = -Math.cos(thM);
+    var altM = Math.asin(Math.max(-1,Math.min(1, sinP*sun.sinD+cosP*sun.cosD*Math.cos(thM-thN))))/D2R;
+    out += '<circle cx="'+(32+(R-2.35)*dxM).toFixed(2)+'" cy="'+(32+(R-2.35)*dyM).toFixed(2)+'" r="1.3" fill="'+nowFill(altM)+'" stroke="'+DINK+'" stroke-width="0.3" stroke-opacity="0.45"/>';
+    return out + '</svg>';
+  }
+
+  // ---- DOM ----
+  var birdEl    = document.getElementById('bird'),
+      noartEl   = document.getElementById('noart'),
+      capEl     = document.getElementById('cap'),
+      badgeEl   = document.getElementById('badge'),
+      commonEl  = document.getElementById('common'),
+      sciEl     = document.getElementById('sci'),
+      metaEl    = document.getElementById('metatext'),
+      dialsEl   = document.getElementById('dials'),
+      seasonEl  = document.getElementById('dialSeason'),
+      dayEl     = document.getElementById('dialDay'),
+      songEl    = document.getElementById('song'),
+      songProg  = document.getElementById('songProg');
+
+  /* ============ BIRDSONG - tap to hear the bird now on the wall (local clips, ./assets/audio) ============ */
+  // A song is 20-35s while the wall cycles every ~22s, so playback LOCKS the wall on this bird until the
+  // song ends or is stopped (see songLock in tick). Files are baked in; window.PERCH_AUDIO lists which slugs
+  // we have, so the button appears only for a bird with a sample - no network probe, works offline.
+  var playing = false, songLock = false, PROG_C = 125.66;
+  var SONG_ON = !(CFG.wall && CFG.wall.song === false);          // wall.song:false in config.js disables the feature
+  var audioEl = new Audio(); audioEl.preload = 'none'; audioEl.volume = 0.9;
+  function songAvail(sci){ return SONG_ON && !!(window.PERCH_AUDIO && window.PERCH_AUDIO[slug(sci)]); }
+  function updateSongBtn(sci){ songEl.hidden = !songAvail(sci); }
+  function setPlaying(on){
+    playing = on; songLock = on;
+    songEl.classList.toggle('playing', on);
+    songEl.setAttribute('aria-label', on ? 'stop the birdsong' : "play this bird's song");
+  }
+  function stopSong(resume){
+    try{ audioEl.pause(); audioEl.currentTime = 0; }catch(e){}
+    setPlaying(false); songProg.style.strokeDashoffset = PROG_C;
+    if(resume) lastSwitch = now();   // give the held bird a fresh full dwell before the wall moves on
+  }
+  function playSong(){
+    if(!shown) return;
+    audioEl.src = './assets/audio/' + slug(shown.scientificName) + '.mp3';
+    songProg.style.strokeDashoffset = PROG_C;
+    var p = audioEl.play();
+    if(p && p.catch) p.catch(function(){ stopSong(true); });   // gesture/decode failure -> revert quietly
+    setPlaying(true);
+  }
+  songEl.addEventListener('click', function(){ playing ? stopSong(true) : playSong(); });
+  audioEl.addEventListener('timeupdate', function(){
+    if(audioEl.duration && isFinite(audioEl.duration))
+      songProg.style.strokeDashoffset = (PROG_C * (1 - audioEl.currentTime / audioEl.duration)).toFixed(1);
+  });
+  audioEl.addEventListener('ended', function(){ stopSong(true); });
+  audioEl.addEventListener('error', function(){ songEl.hidden = true; stopSong(false); });
+
+  function imgChain(sci, confident){
+    var s = slug(sci);
+    var perched = './assets/illustrations/' + s + '.png',
+        flight  = './assets/illustrations/' + s + '-2.png',
+        cutout  = './assets/cutouts/' + s + '.png';
+    return confident ? [perched, flight, cutout] : [flight, perched, cutout];
+  }
+  function loadFirst(cands, ok, fail){
+    var i = 0, im = new Image();
+    im.onload  = function(){ ok(cands[i]); };
+    im.onerror = function(){ i++; if(i < cands.length){ im.src = cands[i]; } else { fail(); } };
+    im.src = cands[0];
+  }
+
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var MONTH = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  function monthDay(s){
+    if(!s) return '';
+    var p = String(s).slice(0,10).split('-');
+    if(p.length < 3) return '';
+    return MON[(+p[1])-1] + ' ' + (+p[2]);
+  }
+  function monthName(s){
+    if(!s) return '';
+    var p = String(s).slice(0,10).split('-');
+    if(p.length < 2) return '';
+    return MONTH[(+p[1])-1] || '';
+  }
+
+  // rarity tiers (resolve top-down, first match wins) - gilds the badge + the inset border
+  function tierOf(rec, allCount){
+    if(rec.daysSinceFirstSeen === 0) return {t:'t1', label:'new to the yard'};
+    if(allCount && allCount <= 3)    return {t:'t2', label:'rare visitor'};
+    if(rec.daysThisYear === 0)       return {t:'t3', label:'first this year'};
+    if(allCount && allCount <= 12)   return {t:'t4', label:'seldom heard'};
+    if(rec.daysThisSeason === 0)     return {t:'t5', label:'first this season'};
+    return null;
+  }
+  // bounded human recency - the dials carry season + daily shape, so the meta is just "when last heard"
+  function recencyPhrase(rec){
+    if(!rec.timestamp) return 'a yard regular';   // cycled (summary-derived) bird, no real heard-time
+    var t = new Date(rec.timestamp).getTime(); if(isNaN(t)) return '';
+    var min = (Date.now()-t)/60000, day = min/1440;
+    if(min < 2) return 'heard just now';
+    if(min < 60) return 'heard ' + Math.round(min) + ' min ago';
+    // daypart phrasing asserts TODAY, so gate it on the same calendar day - not just <24h.
+    // a 7pm-yesterday detection viewed at 11am is still day<1 but must read "yesterday", not "this evening"
+    // (the bug the failure-mode freeze surfaced: a stale timestamp sits in the 12-24h dead zone all morning).
+    var dt = new Date(rec.timestamp), nd = new Date();
+    if(dt.getFullYear()===nd.getFullYear() && dt.getMonth()===nd.getMonth() && dt.getDate()===nd.getDate()){
+      var h = dt.getHours();
+      if(h < 5)  return 'heard overnight';
+      if(h < 12) return 'heard this morning';
+      if(h < 17) return 'heard this afternoon';
+      if(h < 21) return 'heard this evening';
+      return 'heard tonight';
+    }
+    if(day < 2) return 'heard yesterday';
+    if(day < 7) return 'heard ' + Math.floor(day) + ' days ago';
+    if(day < 14) return 'heard last week';
+    return 'heard ' + monthDay(rec.timestamp);
+  }
+  // a slow, warm belonging note - shown only when no rarity badge is the headline
+  function belonging(rec, sum){
+    if(rec.daysSinceFirstSeen >= 0 && rec.daysSinceFirstSeen <= 3) return 'new to the garden';
+    if(sum && sum.first) return 'with you since ' + monthName(sum.first);
+    return '';
+  }
+  // offline phenology (phenology.js) -> a window-based status beat: nesting/fledging now, on passage, the standing status, or a stray
+  function phenologyLine(sci){
+    var P = window.PERCH_PHENOLOGY || {}, p = P[sci];
+    if(!p || p.k === 'non-bird') return '';
+    var m = new Date().getMonth() + 1;
+    function inWin(w){ return w && (w[0] <= w[1] ? (m >= w[0] && m <= w[1]) : (m >= w[0] || m <= w[1])); }   // handles a Dec->Feb wrap
+    if(p.rs === 'out-of-range') return p.note || 'a stray far from home';
+    if(p.br && inWin(p.br)) return (m >= p.br[1] - 1) ? 'young fledging now' : 'nesting season';
+    if(p.mig){ for(var i = 0; i < p.mig.length; i++){ if(inWin(p.mig[i])) return (p.mig[i][0] <= 6 ? 'likely on spring passage' : 'likely on fall passage'); } }
+    return p.st || '';
+  }
+
+  var paintGen = 0;
+  function paint(rec, opts){   // opts.caption (show slides) replaces the recency beat - nothing else changes
+    if(playing) stopSong(false);   // a new bird is taking the frame - silence the old song cleanly
+    // if the flora card is up for the outgoing bird, close it - the scene beneath
+    // is about to change, so a card for a bird no longer shown would read stale.
+    if(shown && rec.scientificName !== shown.scientificName && veilEl && !veilEl.hidden) closeCard();
+    var gen = ++paintGen;   // generation token - a newer paint() supersedes this one's delayed/async writes
+    var sci = rec.scientificName,
+        common = rec.commonName || (summary[sci] && summary[sci].common) || sci,
+        confident = (typeof rec.confidence === 'number') ? rec.confidence >= SIT : true,
+        sum = summary[sci] || {},
+        tier = tierOf(rec, sum.count);
+    // non-live ladder birds: filler doesn't gild; a guest-of-honor keeps only the "rare visitor" cap
+    if(opts && opts.tierMode === 'none') tier = null;
+    else if(opts && opts.tierMode === 'rareOnly' && tier && tier.t !== 't2') tier = null;
+
+    birdEl.classList.add('out'); noartEl.classList.add('out'); capEl.classList.add('out'); dialsEl.classList.add('out');
+    document.body.classList.toggle('rare', !!tier);
+
+    setTimeout(function(){
+      if(gen !== paintGen) return;   // superseded during the 600ms swap - let the newer paint own the frame
+      loadFirst(imgChain(sci, confident),
+        function(src){ if(gen!==paintGen) return; birdEl.src = src; birdEl.alt = common; birdEl.hidden = false; noartEl.hidden = true; birdEl.classList.remove('out'); },
+        function(){ if(gen!==paintGen) return; noartEl.textContent = common; noartEl.hidden = false; birdEl.hidden = true; noartEl.classList.remove('out'); });
+
+      commonEl.textContent = common;
+      sciEl.textContent = sci;
+      updateSongBtn(sci);   // show the play control only if we have this bird's song
+      if(tier){ badgeEl.textContent = tier.label; badgeEl.hidden = false; }
+      else { badgeEl.hidden = true; }
+
+      // meta: recency, then phenology, then (no rarity headline only) a season-filtered
+      // plant clause - its own beat through the single join; perchClause's ~28-char cap is
+      // the 7/02 wrap guard. Belonging is the weak fallback: only when neither phenology
+      // nor a plant fits. Plant ties are computed, species-level, present-tense.
+      var parts = [];
+      var rp = (opts && opts.caption) ? opts.caption : recencyPhrase(rec); if(rp) parts.push(rp);
+      var ph = phenologyLine(sci);                                         // window-based status: nesting/passage/resident/stray
+      if(ph) parts.push(ph);
+      var fc = (!tier && window.perchClause) ? perchClause(sci) : '';
+      if(fc) parts.push(fc);
+      else if(!ph && !tier){ var bl = belonging(rec, sum); if(bl) parts.push(bl); }
+      metaEl.innerHTML = (parts.join(' &middot; ') || 'heard recently');   // the breath-dot is the static sibling in .meta - don't inject a second
+
+      // the two dials - ALWAYS drawn (a Pi outage must not blank them). With no data
+      // they degrade honestly by construction: season = faint minimum-ink crests, day = the sky/now-disc
+      // with no activity ticks. The old no-data visibility gate hid both on a cold-boot fallback bird.
+      document.body.classList.toggle('stale', !isFresh());
+      var sData = seasonBySci[sci] || {};
+      seasonEl.innerHTML = buildSeasonDial(sData);
+      dialsEl.style.visibility = '';   // clear any 'hidden' a pre-fix page may have left inline
+      fetchRhythm(sci).then(function(hrs){
+        if(gen !== paintGen) return;   // a newer bird is showing - don't stamp this one's day dial over it
+        lastHrs = hrs;
+        dayEl.innerHTML = buildClockDial(hrs);
+      });
+
+      capEl.classList.remove('out'); dialsEl.classList.remove('out');
+    }, 600);
+
+    shown = rec; lastSwitch = now();
+    if(rec && rec.scientificName) lastShownAt[rec.scientificName] = lastSwitch;   // arm the live-arrival cooldown for whatever just took the glass (live OR cycle paint)
+  }
+
+  // The quiet-time rotation pool - a lookback ladder: the live feed + live-pins, then everyone heard
+  // TODAY, then last night's overnight (a rarity rides as guest of honor), then a few "remembered" birds
+  // reached back only when the day is thin, then the all-time regulars as the last resort. All-time count
+  // went from the default padding to the backstop.
+  function cycleList(){
+    var seen = {}, out = [], today = dstr(new Date());
+    prunePins();
+    // 0a - the live recent feed (real records keep their real recency + gild)
+    recent.forEach(function(r){ if(!seen[r.scientificName]){ seen[r.scientificName] = 1; out.push(r); } });
+    // live-arrival guests of honor, re-entering after scrolling out of the feed
+    pins.forEach(function(p){ if(!seen[p.rec.scientificName]){ seen[p.rec.scientificName] = 1; out.push(p.rec); } });
+    // 0b - everyone heard TODAY (dawn->now), earliest-first, honest per-bird caption
+    if(todayData && todayData.date === today){
+      Object.keys(todayData.counts).sort(function(a,b){ return (todayData.first[a]||'') < (todayData.first[b]||'') ? -1 : 1; })
+        .forEach(function(sci){
+          if(seen[sci]) return; seen[sci] = 1;
+          var f = todayData.first[sci];
+          out.push(cycleRec(sci, todayData.commons[sci], f ? ('heard ' + fmtClock(f)) : 'heard earlier today', false));
+        });
+    }
+    // 0c - last night's overnight (23:00->06:00); a genuine rarity rides as guest of honor (2 slots + gild)
+    var night = showCache['night|' + today];
+    if(night && night.length){
+      var wrapKey = function(t){ return (t >= pad(NIGHT_A) + ':') ? '0' + t : '1' + t; };   // 23:xx sorts before 00:xx
+      groupWindow(night, wrapKey).forEach(function(g){
+        if(seen[g.s]) return; seen[g.s] = 1;
+        var rec = cycleRec(g.s, g.c, 'last night, ' + fmtClock(g.first), isRareGuest(g.s));
+        out.push(rec);
+        if(rec._guest) out.push(rec);
+      });
+    }
+    // 1..N - reach back a few remembered birds, only when the day itself is genuinely thin
+    if(out.length < CYCLE_TARGET){
+      ensureReach();   // out-of-band fetch, latched once/day; this pass reads whatever's already cached
+      var rs = reachSpecies(), added = 0;
+      for(var i = 0; i < rs.length && added < REACH_PULL && out.length < CYCLE_TARGET; i++){
+        if(seen[rs[i].sci]) continue;
+        seen[rs[i].sci] = 1; added++;
+        out.push(cycleRec(rs[i].sci, rs[i].common, rs[i].caption, false));
+      }
+    }
+    // infinity - the all-time regulars, demoted from default padding to the last-resort backstop
+    if(out.length < CYCLE_TARGET){
+      Object.keys(summary).sort(function(a,b){ return summary[b].count - summary[a].count; }).forEach(function(sci){
+        if(!seen[sci] && out.length < CYCLE_TARGET){ seen[sci] = 1; out.push(cycleRec(sci, summary[sci].common, null, false)); }
+      });
+    }
+    if(!out.length) out = fallbackRecords();   // cold + no cache + no Pi -> the baked-in gallery, never blank
+    // a guest of honor holds TWO slots per rotation (tick's same-species skip keeps the doubles apart)
+    if(out.length > 1) pins.forEach(function(p){ out.push(p.rec); });
+    return out;
+  }
+
+  function tick(){
+    document.body.classList.toggle('stale', !isFresh());   // refresh liveness on the clock so the dot rests at the 15-min line even without a repaint
+    if(songLock){ if(show) show.until = now() + 4000; return; }   // a birdsong is playing - hold; a running show waits (never cuts the song), its slide gets a beat after release
+    if(veilEl && !veilEl.hidden){ if(show) show.until = now() + 4000; return; }   // the info card is open - same hold, same show pause
+    var t = now(), top = recent[0];
+
+    if(show){   // a show owns the glass - but the bird always wins (design-lull-views §1)
+      if(!screenOn()){ endShow(); return; }                 // slept mid-show: stop quietly
+      if(top && top.id !== featuredArrivalId && !holdShow && !onCooldown(top.scientificName, t)){   // a genuinely new arrival aborts the show to the bird - unless it's on its live-arrival cooldown (&hold=1: dev-only slide inspection)
+        var toBird = !shown || top.scientificName !== shown.scientificName || !showLayerEl.hidden;
+        endShow();
+        featuredArrivalId = top.id;
+        if(toBird) paint(top);
+        return;
+      }
+      if(t >= show.until) advanceShow(t);
+      return;
+    }
+
+    if(!top){ maybeStartShow(t); return; }
+    if(!shown){ paint(top); featuredArrivalId = top.id; return; }
+
+    var isNewArrival = top.id !== featuredArrivalId;
+    if(isNewArrival && (t - lastSwitch) >= MIN_DWELL){
+      if(top.scientificName !== shown.scientificName && !onCooldown(top.scientificName, t)){ paint(top); featuredArrivalId = top.id; return; }
+      featuredArrivalId = top.id;   // same species, or on its live-arrival cooldown - adopt the id quietly and let the cycle carry the variety
+    }
+
+    if(maybeStartShow(t)) return;   // show entry sits between live and cycling: scheduled doors, then the lull door
+
+    if((t - lastArrival) > QUIET_MS && (t - lastSwitch) >= CYCLE_MS){
+      var list = cycleList();
+      if(list.length > 1){
+        for(var k = 0; k < list.length; k++){
+          cycleIdx = (cycleIdx + 1) % list.length;
+          if(list[cycleIdx].scientificName !== shown.scientificName) break;
+        }
+        var pick = list[cycleIdx];
+        if(pick._cyc) paint(pick, { caption: pick._caption || undefined, tierMode: pick._guest ? 'rareOnly' : 'none' });
+        else paint(pick);   // a real recent record / live pin -> unchanged recency + gild
+      }
+    }
+  }
+
+  // ---- boot ----
+  // 1) hydrate from last-known-good cache FIRST, so the wall is never blank - even cold-booting with the Pi down
+  summary     = lsGet('summary') || {};
+  recent      = lsGet('recent')  || [];
+  Object.keys(summary).forEach(function(sci){ if(isNoise(sci)) delete summary[sci]; });   // a pre-filter cache may hold a noise class
+  recent      = recent.filter(function(r){ return !isNoise(r.scientificName); });
+  seasonBySci = lsGet('seasons') || {};
+  dailyCache  = lsGet('daily')   || {};
+  lastLive    = lsGet('lastlive') || 0;
+  pins        = lsGet('pins')    || [];
+  prunePins();   // boot deletes any other-day pins outright (months-uptime hygiene)
+  if(!recent.length) recent = fallbackRecords();      // no cache at all -> the baked-in gallery
+  if(recent[0]){ paint(recent[0]); featuredArrivalId = recent[0].id; lastArrival = now(); }
+
+  // 2) then reach for live data (overwrites + re-caches on success; on failure the cached gallery stands)
+  Promise.all([refreshSummary(), refreshRecent(), refreshSeasons()]).then(function(){
+    // once live (or cached) data lands, repaint authoritatively - upgrades the cold-boot fallback to the real
+    // caption/dials. Never over a running show (the boot-window race the ?show= door surfaced): adopt the
+    // fresh top id quietly instead, so the landing data doesn't read as an "arrival" that aborts the show.
+    if(recent[0] && !show && !showPending){ paint(recent[0]); featuredArrivalId = recent[0].id; lastArrival = now(); }
+    else if(recent[0]){ featuredArrivalId = recent[0].id; lastArrival = now(); }
+  });
+  // arm the cycle engine + pollers UNCONDITIONALLY (not gated on the boot fetches settling) so a wedged/slow Pi can't freeze the wall
+  setInterval(refreshRecent, POLL_MS);
+  setInterval(warmCycle, POLL_MS);   // keep today's roster + last night's overnight collected for the cycle ladder (decoupled from the shows)
+  setInterval(tick, TICK_MS);
+  setInterval(refreshSummary, 300000);
+  setInterval(refreshSeasons, SEASON_MS);
+  setInterval(function(){ if(lastHrs && showLayerEl.hidden) dayEl.innerHTML = buildClockDial(lastHrs); }, 60000);   // the now-disc keeps walking the rim even while the wall holds one bird (gated off during a dom slide - no orphan dial stamps)
+
+  // hide the cursor on a wall display after a few seconds idle
+  var hideT;
+  function nudge(){ document.body.style.cursor = ''; clearTimeout(hideT); hideT = setTimeout(function(){ document.body.style.cursor = 'none'; }, 4000); }
+  window.addEventListener('mousemove', nudge); nudge();
+
+  /* ============ FLORA CARD - single-tap the bird lifts a quiet panel over the scene ============ */
+  // Every plant tie is computed at species level, never an observation from this yard:
+  // perchRenderFlora renders flora.js's present-tense phrases verbatim, no claims added.
+  var veilEl      = document.getElementById('floraVeil'),
+      cardNameEl  = document.getElementById('floraName'),
+      cardTieEl   = document.getElementById('floraTie'),
+      cardStatsEl = document.getElementById('floraStats'),
+      cardXEl     = document.getElementById('floraX'),
+      cardTimer = 0, veilShowT = 0, veilHideT = 0;
+  var NEW_MS = 14 * 86400000;   // first-heard within a fortnight -> the small "new" flag (the atlas lifer badge, unwindowed)
+
+  function cardDate(s){
+    if(!s) return '';
+    var p = String(s).slice(0,10).split('-');
+    if(p.length < 3) return '';
+    var out = MON[(+p[1])-1] + ' ' + (+p[2]);
+    if(+p[0] !== new Date().getFullYear()) out += ' ' + p[0];   // an older year earns its year; this year stays bare
+    return out;
+  }
+  function lastHeardTs(sci){   // newest occurrence of this species in the recent feed (newest-first)
+    for(var i = 0; i < recent.length; i++){ if(recent[i].scientificName === sci) return recent[i].timestamp; }
+    return null;
+  }
+  function openCard(){
+    if(!shown) return;
+    var sci = shown.scientificName,
+        sum = summary[sci] || {},
+        common = shown.commonName || sum.common || sci;
+    cardNameEl.textContent = common;
+    var tie = window.perchRenderFlora ? perchRenderFlora(sci, {cap:6, withStamp:true}) : '';
+    cardTieEl.innerHTML = tie || '<p class="perch-card-none">no plant ties on file for this bird</p>';
+    var stats = '';
+    if(sum.count) stats += '<span class="perch-stat"><b>' + sum.count + '</b>times heard</span>';
+    if(sum.first){
+      var fMs = Date.parse(String(sum.first).replace(' ','T'));
+      var flag = (!isNaN(fMs) && (Date.now() - fMs) < NEW_MS) ? '<i class="perch-new">new</i>' : '';
+      stats += '<span class="perch-stat"><b>' + cardDate(sum.first) + flag + '</b>first heard</span>';
+    }
+    var lh = lastHeardTs(sci) || shown.timestamp;
+    if(lh) stats += '<span class="perch-stat"><b>' + cardDate(lh) + '</b>last heard</span>';
+    cardStatsEl.innerHTML = stats;
+    cardStatsEl.hidden = !stats;
+    clearTimeout(veilHideT);
+    veilEl.hidden = false;
+    veilShowT = setTimeout(function(){ veilEl.classList.add('open'); }, 20);   // next frame, so the slide-up transitions
+  }
+  function closeCard(){
+    if(veilEl.hidden) return;
+    clearTimeout(veilShowT);
+    veilEl.classList.remove('open');
+    veilHideT = setTimeout(function(){ veilEl.hidden = true; }, 360);   // let the fade finish before display:none
+    lastSwitch = now();   // fresh dwell on dismiss, so closing the card doesn't instantly snap to the next bird
+  }
+  cardXEl.addEventListener('click', closeCard);
+  veilEl.addEventListener('pointerup', function(e){ if(e.target === veilEl) closeCard(); });   // tap anywhere off the panel dismisses
+
+  // single-tap the bird -> card, after a ~620ms hold. The hold sits JUST PAST the
+  // 600ms double-tap-sleep window (tapOff, below) so the two are cleanly disjoint:
+  // the card can't open inside the sleep window, so a slow double (2nd tap at
+  // 320-600ms) still sleeps instead of the just-opened veil eating the tap.
+  // Registered BEFORE tapOff, so on a double's 2nd tap this clears its own pending
+  // timer first, then tapOff sleeps - the card never flashes. Only the bird art
+  // itself opens it, never links/buttons/dials (pointer-events:none) or the card.
+  function tapCard(e){
+    if(e.target !== birdEl && e.target !== noartEl) return;
+    if(!veilEl.hidden) return;
+    if(cardTimer){ clearTimeout(cardTimer); cardTimer = 0; return; }   // second tap of a double -> no card
+    cardTimer = setTimeout(function(){ cardTimer = 0; openCard(); }, 620);
+  }
+  document.addEventListener('pointerup', tapCard);
+
+  // double-tap the open paper to sleep the wall (optional): a local HTTP trigger
+  // (127.0.0.1:8080/walloff, e.g. a kiosk-automation app on the device itself)
+  // sets manual_off and turns the screen off; wake is the native double-tap-to-wake
+  // gesture. Both taps must land mid-frame - taps on the song button / nav links
+  // never count, and a wall without the macros just swallows the failed fetch.
+  var dtLast = 0, dtX = 0, dtY = 0, dtCool = 0;
+  function tapOff(e){
+    if(e.target.closest && e.target.closest('a, button, .perch-veil')) return;   // taps on/inside the flora card never count toward sleep
+    var W = innerWidth, H = innerHeight, x = e.clientX, y = e.clientY;
+    if(x < W*0.2 || x > W*0.8 || y < H*0.2 || y > H*0.8){ dtLast = 0; return; }
+    var t = Date.now();
+    if(t - dtLast < 600 && Math.abs(x - dtX) < 80 && Math.abs(y - dtY) < 80 && t > dtCool){
+      dtLast = 0; dtCool = t + 2000;
+      if(cardTimer){ clearTimeout(cardTimer); cardTimer = 0; }   // sleep wins - cancel any pending card open
+      closeCard();   // defensive: the 620ms hold means the card is never open inside the sleep window, but never leave one up for the wake
+      try{ fetch('http://127.0.0.1:8080/walloff', {mode:'no-cors', cache:'no-store'}).catch(function(){}); }catch(err){}
+    } else { dtLast = t; dtX = x; dtY = y; }
+  }
+  document.addEventListener('pointerup', tapOff);
+
+  /* ============ THE SHOWS - lull-time sequences ============ */
+  // A third tier above live + cycling: scheduled doors (the morning-after night replay, the
+  // visitor's book at dusk) and lull-gated doors (chorus, garden). The runner is driven from
+  // tick() - never its own interval - so live arrivals, songLock and the flora card keep ONE
+  // arbiter, and a genuinely new bird aborts any show mid-slide. Priority: live > scheduled > lull.
+  var showLayerEl = document.getElementById('showLayer');
+  var SHOWCFG   = window.AV_SHOWS || {};
+  var SHOWS_ON  = SHOWCFG.enabled || ['night','chorus','garden','book'];
+  var LULL_MINS = (+SHOWCFG.lullMin || 45);                 // minutes of yard silence before the lull door opens
+  var SHOW_GAP  = (+SHOWCFG.showGap || 20)*60000;           // ms between lull shows - even a silent day stays mostly birds
+  var MORNING_END = (+SHOWCFG.morningEnd || 10);            // the night replay runs until this hour
+  var NIGHT_A   = (+SHOWCFG.nightStart || 23), NIGHT_B = (+SHOWCFG.nightEnd || 6);
+  var NIGHT_REPLAY = 50*60000;                              // replay cadence before 10:00 (a few times, not once)
+  // ---- quiet-cycle variety ladder ----
+  var CYCLE_TARGET   = (+SHOWCFG.cycleTarget   || 6);       // reach back only when the distinct pool is thinner than this
+  var REACH_MAX_DAYS = (+SHOWCFG.reachMaxDays  || 7);       // how far back "remembered" reach may look
+  var REACH_PULL     = (+SHOWCFG.reachPull     || 3);       // how many remembered birds reach adds, at most (shallow, not a full refill)
+  var BOOK_SECOND = 21.75;                                  // the book's evening repeat (~21:45)
+  var show = null, showPending = false, showHideT = 0;
+  var lastShowEnd = -1e15, nightLastTry = -1e15, lastSchedTry = -1e15;   // perf-clock epochs (page-relative; -1e15 = "never")
+  var showMemo = {}, bookPlays = 0, bookDay = '', lullRota = 0;
+  var showCache = lsGet('showcache') || {};
+  var bootWall = Date.now();
+  var todayData = null;
+  var reachCache = lsGet('reachcache') || {};   // date -> slimRows[]: the "remembered days" pot, its own retention
+  var warmedDay = null, reachedDay = null, reachBusy = false;
+
+  function en(id){ return SHOWS_ON.indexOf(id) !== -1; }
+  function hourNow(){ var d = new Date(); return d.getHours() + d.getMinutes()/60; }
+  function screenOn(){   // Fully's JS API on the wall; assume-on in a desktop browser (design §1)
+    try{ return (typeof fully !== 'undefined' && fully.getScreenOn) ? !!fully.getScreenOn() : true; }
+    catch(e){ return true; }
+  }
+  function inNightWindow(){ var h = hourNow(); return h >= NIGHT_A || h < NIGHT_B; }
+  function inDawnChorus(){ var se = sunEvents(), h = hourNow(); return h >= se.sunrise - 0.5 && h <= se.sunrise + 2.5; }
+  function lullMinutes(){   // bird-time: age of the newest REAL detection - survives reloads and reconnects (§2)
+    var ts = recent[0] && recent[0].timestamp, t = ts ? new Date(ts).getTime() : NaN;
+    return isNaN(t) ? 0 : (Date.now() - t)/60000;
+  }
+  function inLull(){ return isFresh() && !inNightWindow() && !inDawnChorus() && lullMinutes() >= LULL_MINS; }
+
+  // ---- data: one immutable night fetch/day (persisted) + one today seed/session, then live-maintained ----
+  function pruneShowCache(){   // months-uptime hygiene: dated keys older than yesterday are deleted outright
+    var y = new Date(); y.setDate(y.getDate()-1); var floor = dstr(y), ch = false;
+    Object.keys(showCache).forEach(function(k){ var ds = k.split('|')[1]; if(!ds || ds < floor){ delete showCache[k]; ch = true; } });
+    if(ch) lsSet('showcache', showCache);
+  }
+  function slimRow(r){ return { s:r.scientificName, c:r.commonName,
+                                t:r.time || (r.timestamp ? String(r.timestamp).slice(11,19) : '') }; }
+  function fetchWindowDetections(ds, hour, duration){
+    // date= is the real filter (queryDate is a decoy - probed live 2026-07-10). duration validation
+    // is quirky (20 -> HTTP 400; 24 accepted but wraps midnight), so callers stick to 1/6/24.
+    return api('/api/v2/detections?date=' + ds + '&hour=' + hour + '&duration=' + duration + '&numResults=1000')
+      .then(function(j){
+        var rows = (j && j.data) || [];
+        return rows.filter(function(r){ return r.scientificName && !isNoise(r.scientificName); }).map(slimRow);
+      });
+  }
+  function nightRows(){   // 23:00–06:00, immutable once morning comes: fetched once, cached forever, pruned to 2 days.
+    var today = dstr(new Date()), key = 'night|' + today;
+    if(showCache[key]) return Promise.resolve(showCache[key]);
+    var y = new Date(); y.setDate(y.getDate()-1);
+    return Promise.all([ fetchWindowDetections(dstr(y), NIGHT_A, 24 - NIGHT_A),      // yesterday 23:00–24:00
+                         fetchWindowDetections(today, 0, NIGHT_B) ])                 // today 00:00–06:00
+      .then(function(parts){   // Promise.all = all-or-nothing: a half-fetched night is never cached
+        var rows = parts[0].concat(parts[1]);
+        showCache[key] = rows; pruneShowCache(); lsSet('showcache', showCache);
+        return rows;
+      });
+  }
+  function seedToday(){   // chorus + book share this; ONE fetch per page session, then refreshRecent maintains it live
+    var today = dstr(new Date());
+    if(todayData && todayData.date === today && todayData.at >= bootWall) return Promise.resolve(todayData);
+    var floor = Math.max(0, Math.floor(sunEvents().sunrise - 1.5));   // civil-dawn-ish chorus floor (§4.2 - never a hardcoded 04:00)
+    return fetchWindowDetections(today, floor, 24).then(function(rows){
+      var nowHM = new Date().toTimeString().slice(0,8), floorHM = pad(floor) + ':00:00';
+      var d = { date: today, at: Date.now(), floor: floor, first: {}, counts: {}, commons: {} };
+      rows.forEach(function(r){
+        if(!r.t || r.t < floorHM || r.t > nowHM) return;   // strip the duration=24 midnight wrap
+        d.counts[r.s] = (d.counts[r.s]||0) + 1;
+        if(!d.commons[r.s]) d.commons[r.s] = r.c;
+        if(!d.first[r.s] || r.t < d.first[r.s]) d.first[r.s] = r.t;
+      });
+      todayData = d;
+      return d;
+    });
+  }
+  function trackToday(rec){   // live maintenance from the 12s poll - no per-play refetch, ever
+    if(!todayData || !rec || isNoise(rec.scientificName)) return;
+    if(todayData.date !== dstr(new Date())){ todayData = null; return; }
+    var sci = rec.scientificName, tm = rec.timestamp ? String(rec.timestamp).slice(11,19) : '';
+    todayData.counts[sci] = (todayData.counts[sci]||0) + 1;
+    if(!todayData.commons[sci]) todayData.commons[sci] = rec.commonName;
+    if(tm && (!todayData.first[sci] || tm < todayData.first[sci])) todayData.first[sci] = tm;
+  }
+
+  // ---- quiet-cycle variety ladder: today's cast leads, reach back only when thin ----
+  // A non-live pool record: paint-shaped (like showRec/fallback) plus a carried caption + guest flag.
+  // `_cyc` marks it so tick() routes it through paint(rec,{caption,tierMode}); a real `recent` record
+  // stays untouched. NEVER fabricate a timestamp - the caption carries recency honestly; a synthesized
+  // one would mislabel last night's owl "heard tonight".
+  function cycleRec(sci, common, caption, guest){
+    return { scientificName:sci, commonName:common || sci, confidence:1, timestamp:null,
+             daysSinceFirstSeen:99, daysThisYear:99, daysThisSeason:99,
+             _cyc:true, _caption:caption || null, _guest:!!guest };
+  }
+  // a genuinely rare bird (all-time count <= 3 = tierOf's t2) earns the guest-of-honor 2nd slot + gild
+  function isRareGuest(sci){ var s = summary[sci]; return !!(s && s.count && s.count <= 3); }
+  function reachCaption(n){ return n === 1 ? 'heard yesterday' : (n < 7 ? 'heard ' + n + ' days ago' : 'heard last week'); }
+
+  // the "remembered days" cache has its OWN pot: pruneShowCache's yesterday-floor would delete it
+  function pruneReachCache(){
+    var floor = new Date(); floor.setDate(floor.getDate() - (REACH_MAX_DAYS + 1)); floor = dstr(floor);
+    var ch = false;
+    Object.keys(reachCache).forEach(function(k){ if(k < floor){ delete reachCache[k]; ch = true; } });
+    if(ch) lsSet('reachcache', reachCache);
+  }
+  function reachDays(){   // cached past days, nearest first
+    var out = [];
+    for(var n = 1; n <= REACH_MAX_DAYS; n++){
+      var d = new Date(); d.setDate(d.getDate() - n); var ds = dstr(d);
+      if(reachCache[ds]) out.push({n:n, rows:reachCache[ds]});
+    }
+    return out;
+  }
+  function reachSpecies(){   // distinct remembered species, nearest-day first, each with an honest caption
+    var days = reachDays(), seen = {}, out = [];
+    days.forEach(function(day){
+      day.rows.forEach(function(r){
+        if(seen[r.s]) return; seen[r.s] = 1;
+        out.push({sci:r.s, common:r.c, caption: reachCaption(day.n)});
+      });
+    });
+    return out;
+  }
+  function reachDistinct(){ var seen = {}, c = 0; reachDays().forEach(function(day){ day.rows.forEach(function(r){ if(!seen[r.s]){ seen[r.s] = 1; c++; } }); }); return c; }
+  // fetch prior days nearest-first until ~REACH_PULL remembered species exist or we hit the ceiling.
+  // ONE call/day: hour=0,duration=24 ends exactly at next midnight, so the duration-24-wraps quirk can't
+  // bite; empty days are cached as [] and guarded by key presence so a dead day never refetches.
+  function reachBackfill(){
+    var seq = Promise.resolve(), enough = {v:false};
+    for(var n = 1; n <= REACH_MAX_DAYS; n++){
+      (function(){
+        seq = seq.then(function(){
+          if(enough.v || reachDistinct() >= REACH_PULL){ enough.v = true; return; }
+          var d = new Date(); d.setDate(d.getDate() - n); var ds = dstr(d);
+          if(ds in reachCache) return;                              // already known (a cached-empty day counts)
+          return fetchWindowDetections(ds, 0, 24).then(function(rows){
+            reachCache[ds] = rows; pruneReachCache(); lsSet('reachcache', reachCache);
+          });
+        });
+      })();
+    }
+    return seq;
+  }
+  function ensureReach(){   // fire-and-forget; latched so a permanently-thin yard fetches at most once/day
+    var today = dstr(new Date());
+    if(reachedDay === today || reachBusy) return;
+    reachBusy = true;
+    reachBackfill().then(function(){ reachedDay = today; reachBusy = false; },
+                        function(){ reachBusy = false; });          // a down Pi: leave unlatched, retry next lull
+  }
+  // warm today's roster + last night's overnight, DECOUPLED from the shows (they only seed inside a
+  // screen-gated morning show, so without this the ladder's 0b/0c rungs are never even collected).
+  // Runs ONLY from the interval - never inline at boot, where showCache/NIGHT_B aren't initialized.
+  function warmCycle(){
+    var today = dstr(new Date());
+    if(warmedDay !== today){ warmedDay = today; reachedDay = null; pruneReachCache(); }   // new day: re-allow reach, drop aged days
+    seedToday().catch(function(){});                                                       // any hour; idempotent per session
+    if(hourNow() >= NIGHT_B && !showCache['night|' + today]) nightRows().catch(function(){});   // after 06:00 -> a COMPLETE night, frozen once
+  }
+
+  // ---- slide builders ----
+  function esc2(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function fmtClock(t){ var h = +String(t).slice(0,2), m = String(t).slice(3,5), ap = h < 12 ? 'am' : 'pm'; return (h % 12 || 12) + ':' + m + ' ' + ap; }
+  function showRec(s){ return { scientificName:s.s, commonName:s.c, confidence:1, timestamp:null,
+                                daysSinceFirstSeen:99, daysThisYear:99, daysThisSeason:99 }; }
+  function groupWindow(rows, keyFn){   // distinct species over a window: count + first-heard (generalizes cycleList's dedup)
+    // first-heard = MIN under keyFn. Neither array order (the API returns some windows descending)
+    // nor a plain lexical min (across the midnight wrap "00:38" would beat "23:39") can be trusted:
+    // night callers pass a wrap-aware key, single-day callers use the identity default.
+    var kf = keyFn || function(t){ return t; };
+    var m = {}, out = [];
+    rows.forEach(function(r){
+      if(!m[r.s]){ m[r.s] = { s:r.s, c:r.c, n:0, first:r.t }; out.push(m[r.s]); }
+      m[r.s].n++;
+      if(r.t && kf(r.t) < kf(m[r.s].first)) m[r.s].first = r.t;
+    });
+    return out;
+  }
+  function titleSlide(title, sub){   // every show opens with its title page - a passerby always knows this is a show, not live
+    return { kind:'dom', dwell:7000, html:
+      '<div class="perch-show-seal"></div><h2 class="perch-show-title">' + esc2(title) + '</h2>' +
+      (sub ? '<div class="perch-show-sub">' + esc2(sub) + '</div>' : '') };
+  }
+  function tallyHtml(n){   // woodblock tallies to 15; past that an honest numeral
+    if(n > 15) return '<span class="perch-book-n">' + n + '</span>';
+    var out = '', i, full = Math.floor(n/5), rem = n%5, strokes = '';
+    for(i = 0; i < full; i++) out += '<span class="perch-tg"><span class="perch-tl"></span><span class="perch-tl"></span><span class="perch-tl"></span><span class="perch-tl"></span><span class="perch-tx"></span></span>';
+    for(i = 0; i < rem; i++) strokes += '<span class="perch-tl"></span>';
+    if(strokes) out += '<span class="perch-tg">' + strokes + '</span>';
+    return out || '<span class="perch-book-n">0</span>';
+  }
+
+  function buildNight(){   // "Last night, while you slept…" - owls + nocturnal passage, chronological
+    return nightRows().then(function(rows){
+      if(!rows.length) return null;   // an empty night simply doesn't run (§4.1)
+      var kf = function(t){ return (t >= pad(NIGHT_A) + ':') ? '0' + t : '1' + t; };   // wrap-aware: 23:xx sorts before 00:xx
+      var g = groupWindow(rows, kf);
+      g.sort(function(a,b){ return kf(a.first) < kf(b.first) ? -1 : 1; });
+      var slides = [ titleSlide('Last night, while you slept…',
+                                g.length === 1 ? 'one voice in the dark' : g.length + ' voices in the dark') ];
+      g.slice(0, 8).forEach(function(s){
+        slides.push({ kind:'bird', rec: showRec(s),
+                      caption: '<b>' + fmtClock(s.first) + '</b> — ' + (s.n === 1 ? 'a single call' : s.n + ' calls in the night') });
+      });
+      return slides;
+    });
+  }
+  function buildChorus(){   // today's species in order of first song since the dawn floor
+    return seedToday().then(function(d){
+      var list = Object.keys(d.first).map(function(sci){ return { s:sci, c:d.commons[sci]||sci, first:d.first[sci] }; });
+      list.sort(function(a,b){ return a.first < b.first ? -1 : 1; });
+      if(list.length < 3) return null;   // two birds is a duet, not a chorus
+      var slides = [ titleSlide('This morning’s chorus', 'in order of first song') ];
+      list.slice(0, 10).forEach(function(s){
+        slides.push({ kind:'bird', rec: showRec(s), caption: 'first sang <b>' + fmtClock(s.first) + '</b>' });
+      });
+      if(list.length > 10) slides.push({ kind:'dom', dwell:6000, html:
+        '<div class="perch-show-seal"></div><h2 class="perch-show-title">…and ' + (list.length - 10) + ' more joined in</h2>' });
+      return slides;
+    });
+  }
+  function buildGarden(){   // the plant becomes the print; its present clientele are the marginalia
+    var F = (window.PERCH_FLORA && window.PERCH_FLORA[window.AV_STATION]) || {};
+    var seasonNow = window.perchSeasonNow ? perchSeasonNow() : 'summer';
+    var present = {};   // "present" = riding the recent feed, or detected this season
+    recent.forEach(function(r){ present[r.scientificName] = 1; });
+    var seKey = { spring:'spring', summer:'summer', fall:'autumn', winter:'winter' }[seasonNow];
+    Object.keys(seasonBySci).forEach(function(sci){ var s = seasonBySci[sci]; if(s && +s[seKey] > 0) present[sci] = 1; });
+    var byPlant = {};
+    Object.keys(F).forEach(function(sci){
+      if(!present[sci]) return;
+      (F[sci] || []).forEach(function(e){
+        if(!window.perchSeasonPass || !perchSeasonPass(e, seasonNow)) return;
+        if(!window.perchStamp || !perchStamp(e.plant)) return;   // the plant must have a stamp - it IS the print
+        (byPlant[e.plant] = byPlant[e.plant] || []).push({ sci:sci, common:(summary[sci] && summary[sci].common) || sci });
+      });
+    });
+    var plants = Object.keys(byPlant).filter(function(p){ return byPlant[p].length >= 2; });
+    if(!plants.length) return Promise.resolve(null);
+    var plant = plants[Math.floor(Math.random()*plants.length)];
+    var kin = byPlant[plant].slice(0, 4).map(function(k){
+      return '<figure class="perch-gv"><img src="./assets/illustrations/' + esc2(slug(k.sci)) + '.png" alt="" ' +
+             'onerror="this.parentNode.style.display=\'none\'">' +
+             '<figcaption class="perch-gv-n">' + esc2(k.common) + '</figcaption></figure>';
+    }).join('');
+    var html = '<img class="perch-garden-stamp" src="' + esc2(perchStamp(plant)) + '" alt="">' +
+      '<h2 class="perch-garden-name">' + esc2(plant) + '</h2>' +
+      '<div class="perch-garden-kept">kept by</div><div class="perch-garden-birds">' + kin + '</div>';
+    return Promise.resolve([ titleSlide('The garden’s hour', 'what feeds the yard'),
+                             { kind:'dom', dwell:18000, html:html } ]);
+  }
+  function buildBook(){   // the day closes as an illustrated ledger - thumbnails, tallies, hanko date seal
+    return seedToday().then(function(d){
+      var list = Object.keys(d.counts).map(function(sci){ return { s:sci, c:d.commons[sci]||sci, n:d.counts[sci] }; });
+      if(!list.length) return null;
+      list.sort(function(a,b){ return b.n - a.n; });
+      var rows = list.slice(0, 12).map(function(s){
+        return '<div class="perch-book-row"><img src="./assets/thumbs/' + esc2(slug(s.s)) + '.png" alt="" onerror="this.hidden=true">' +
+               '<div class="perch-book-nm">' + esc2(s.c) + '</div>' +
+               '<div class="perch-book-tally">' + tallyHtml(s.n) + '</div></div>';
+      }).join('');
+      var more = list.length > 12 ? '<div class="perch-book-more">…and ' + (list.length - 12) + ' more signed in</div>' : '';
+      var nd = new Date();
+      return [ titleSlide('The visitor’s book', 'the day signs off'),
+               { kind:'dom', dwell:22000, html:
+                 '<div class="perch-book"><div class="perch-book-head"><h2 class="perch-book-h">The visitor’s book</h2>' +
+                 '<div class="perch-book-d">' + list.length + ' species today</div></div>' + rows + more +
+                 '<div class="perch-hanko">' + MON[nd.getMonth()] + ' ' + nd.getDate() + '</div></div>' } ];
+    });
+  }
+
+  // ---- dispatcher + runner (driven from tick(); one show in flight, ever) ----
+  var BUILDERS = { night: buildNight, chorus: buildChorus, garden: buildGarden, book: buildBook };
+  function hashSlides(slides){   // content fingerprint: an unchanged show doesn't replay (winter monotony, §2)
+    return slides.map(function(s){ return s.kind === 'bird' ? (s.rec.scientificName + '|' + s.caption) : String((s.html||'').length); }).join('~');
+  }
+  function startShow(id, force){
+    if(show || showPending || !BUILDERS[id]) return;
+    showPending = true;
+    if(id === 'night') nightLastTry = now();   // any attempt (empty night, failed fetch) holds the replay cadence
+    BUILDERS[id]().then(function(slides){
+      showPending = false;
+      if(!slides || !slides.length){ lastShowEnd = now(); return; }
+      if(!force && (id === 'chorus' || id === 'garden')){
+        var hsh = hashSlides(slides);
+        if(showMemo[id] === hsh){ lastShowEnd = now(); return; }
+        showMemo[id] = hsh;
+      }
+      if(id === 'book' && !force) bookPlays++;
+      show = { id:id, slides:slides, idx:-1, until:0 };
+      advanceShow(now());
+    }, function(){ showPending = false; lastShowEnd = now(); });   // fetch failed - back off, retry next window
+  }
+  function showDom(html){
+    clearTimeout(showHideT);
+    showLayerEl.innerHTML = html;   // ONE reused container: cleared each slide, never appended-per-play
+    showLayerEl.hidden = false;
+    void showLayerEl.offsetWidth;   // commit the display flip synchronously so the opacity fade runs
+    showLayerEl.classList.add('on');   // no rAF: Chrome suspends frame callbacks in occluded windows
+  }
+  function hideShowLayer(){
+    if(showLayerEl.hidden) return;
+    showLayerEl.classList.remove('on');
+    clearTimeout(showHideT);
+    showHideT = setTimeout(function(){ showLayerEl.hidden = true; showLayerEl.innerHTML = ''; }, 650);
+  }
+  function advanceShow(t){
+    show.idx++;
+    if(show.idx >= show.slides.length){ endShow(); return; }
+    var s = show.slides[show.idx];
+    if(s.kind === 'bird'){ hideShowLayer(); paint(s.rec, { caption: s.caption }); show.until = t + (s.dwell || 14000); }
+    else { showDom(s.html); show.until = t + (s.dwell || 16000); }
+  }
+  function endShow(){   // natural end or abort: drop the layer; the perch beneath is intact and resumes
+    show = null; lastShowEnd = now();
+    hideShowLayer();
+  }
+  function maybeStartShow(t){
+    if(show || showPending || !screenOn()) return false;
+    var h = hourNow();
+    // scheduled door 1: the morning-after replay - every ~50 min until 10:00; a screen-wake re-arms it
+    // naturally (entry is screen-gated, the cadence clock keeps running)
+    if(en('night') && h >= NIGHT_B && h < MORNING_END && (t - nightLastTry) >= NIGHT_REPLAY){
+      startShow('night'); return true;
+    }
+    // scheduled door 2: the visitor's book - sunset+30, one repeat ~21:45 (attempts a minute apart, tops)
+    if(en('book') && h < NIGHT_A && (t - lastSchedTry) >= 60000){
+      if(bookDay !== dstr(new Date())){ bookDay = dstr(new Date()); bookPlays = 0; }
+      var ss = sunEvents().sunset;
+      if(((bookPlays === 0 && h >= ss + 0.5) || (bookPlays === 1 && h >= BOOK_SECOND)) && isFresh()){
+        lastSchedTry = t; startShow('book'); return true;
+      }
+    }
+    // the lull door: chorus (after the morning window) + garden, alternating, SHOW_GAP apart
+    if((t - lastShowEnd) >= SHOW_GAP && inLull()){
+      var cands = [];
+      if(en('chorus') && h >= MORNING_END) cands.push('chorus');
+      if(en('garden')) cands.push('garden');
+      if(cands.length){ startShow(cands[(lullRota++) % cands.length]); return true; }
+    }
+    return false;
+  }
+  pruneShowCache();   // boot hygiene for the persisted night cache
+  // dev/verification doors (design §8.2): ?show=<id> force-runs a show past every gate; &hold=1
+  // additionally suppresses the live-arrival abort so slide content can be inspected on an active
+  // afternoon. The 3.5s delay clears the boot fetch, so the authoritative repaint lands first.
+  var forcedShow = (location.search.match(/[?&]show=(\w+)/) || [])[1];
+  var holdShow = /[?&]hold=1/.test(location.search);
+  if(forcedShow && BUILDERS[forcedShow]) setTimeout(function(){ startShow(forcedShow, true); }, 3500);
+  // dev state peephole (read-only; the closure is otherwise sealed)
+  window.__perchShowState = function(){ return { show: show ? {id:show.id, idx:show.idx, until:show.until} : null,
+    pending: showPending, hidden: showLayerEl.hidden, cls: showLayerEl.className,
+    nowP: Math.round(now()), lastShowEnd: Math.round(lastShowEnd), hold: holdShow }; };
+})();
+</script>
+</body>
+</html>
